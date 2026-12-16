@@ -1,0 +1,114 @@
+name: Release
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  # Bootstrap or retry with gh workflow run release.yml --ref vX.Y.Z.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_dispatch' || github.ref_type == 'tag'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, target: linux-x64 }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64 }
+          - { runner: macos-15, target: macos-arm64 }
+          - { runner: macos-15-intel, target: macos-x64 }
+          - { runner: windows-2025, target: windows-x64, ext: .exe }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile
+      - name: Verify version and tag
+        run: |
+          test "$TAG" = "v$(node -p 'require("./package.json").version')"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Compile and smoke-test
+        env:
+          BINARY: token-track${{ matrix.ext }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir assets
+          bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli.ts --outfile "$BINARY"
+          node scripts/smoke.mjs "$BINARY"
+          mkdir licenses
+          cp node_modules/tui/LICENSE licenses/tui.txt
+          cp node_modules/@napi-rs/canvas/LICENSE licenses/canvas.txt
+          curl -fsSL https://raw.githubusercontent.com/oven-sh/bun/a7733435cf40429e3b35c36072769df2052b80f1/LICENSE.md -o licenses/bun.md
+          tar -czf "assets/token-track-$TARGET.tar.gz" "$BINARY" LICENSE THIRD_PARTY_NOTICES.md licenses
+      - name: Test and pack for npx
+        if: matrix.target == 'linux-x64'
+        run: |
+          pnpm test
+          pnpm pack
+          mv ./*.tgz assets/token-track.tgz
+          npm install --prefix "$RUNNER_TEMP/consumer" --ignore-scripts --no-audit ./assets/token-track.tgz
+          node scripts/smoke.mjs "$RUNNER_TEMP/consumer/node_modules/.bin/token-track"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.target }}
+          path: assets/*
+          retention-days: 5
+          if-no-files-found: error
+
+  github:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: build-*
+          merge-multiple: true
+      - name: Publish archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          sha256sum *.tar.gz token-track.tgz > SHA256SUMS
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" *.tar.gz token-track.tgz SHA256SUMS
+          else
+            gh release create "$TAG" --verify-tag --title "Token Track $TAG" --generate-notes *.tar.gz token-track.tgz SHA256SUMS
+          fi
+
+  npm:
+    if: vars.NPM_PUBLISH == 'true'
+    needs: github
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: build-linux-x64
+      - run: npm publish ./token-track.tgz --access public --ignore-scripts

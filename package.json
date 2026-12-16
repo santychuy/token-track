@@ -1,0 +1,44 @@
+{
+  "name": "@santychuy/token-track",
+  "version": "0.0.1",
+  "description": "A local terminal dashboard for AI token usage by day and model",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/santychuy/token-track.git"
+  },
+  "homepage": "https://github.com/santychuy/token-track#readme",
+  "bugs": "https://github.com/santychuy/token-track/issues",
+  "keywords": ["cli", "tui", "token-usage", "claude-code", "codex", "opencode", "pi"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "token-track": "dist/cli.js"
+  },
+  "files": [
+    "dist/*.js",
+    "dist/marks.json",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "node src/cli.ts",
+    "build": "tsc",
+    "test": "node --test test/*.test.ts",
+    "prepack": "tsc"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@napi-rs/clipboard": "1.1.4",
+    "tui": "0.5.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

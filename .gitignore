@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.tgz
+*.log
+*.jsonl
+.env*
+.DS_Store
+
+# Local agent workspaces and installed skills
+skills-lock.json
+.agents/
+.claude/
+.pi/
