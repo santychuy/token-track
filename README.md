@@ -6,15 +6,20 @@ See daily token usage, your most-used tools and each model’s share over
 
 ## Run it
 
-**With Node.js 24+**, run the packaged CLI from GitHub without a global install:
+**With Node.js 24+**, run [Token Track from npm](https://www.npmjs.com/package/@santychuy/token-track) without a global install:
 
 ```sh
-npx --allow-remote=root https://github.com/santychuy/token-track/releases/latest/download/token-track.tgz
+npx @santychuy/token-track
 ```
 
-npm 12 requires `--allow-remote=root` for the release URL. On older npm versions
-that don't recognize the flag, omit it. npm downloads and caches the CLI;
-Token Track itself reads local files and does not contact providers.
+Or install it once and use the shorter command:
+
+```sh
+npm install -g @santychuy/token-track
+token-track
+```
+
+npm downloads the CLI. Token Track reads local files and does not contact providers.
 
 **Without Node.js**, download the archive for your OS and CPU from
 [Releases](https://github.com/santychuy/token-track/releases/latest).
